@@ -1,0 +1,194 @@
+
+// TypeScript types inferred from Sequelize models
+// Generated for frontend usage (API shapes and DTOs)
+
+// Generic API responses
+export type Status = "success" | "error";
+
+export interface ErrorPayload {
+	code: number;
+	message: string;
+	details?: string;
+}
+
+export interface PaginationMeta {
+	current_page?: number;
+	total_pages?: number;
+	per_page?: number;
+	total_count?: number;
+}
+
+export interface ApiResponse<T = any> {
+	status: Status;
+	data?: T;
+	message?: string;
+	pagination?: PaginationMeta;
+	error?: ErrorPayload;
+}
+
+export interface Paginated<T> {
+	data: T[];
+	pagination: PaginationMeta;
+}
+
+// =====================
+// Core model types
+// =====================
+
+export interface User {
+	id: number;
+	username: string;
+	email: string;
+	password?: string; // present on DB model but usually omitted in API
+	createdAt?: string;
+	updatedAt?: string;
+}
+
+// Safe user to expose to clients (no password)
+export type UserSafe = Omit<User, 'password'>;
+
+export interface Project {
+	id: number;
+	name: string;
+	key: string;
+	leadId: number;
+	createdBy: number;
+	updatedBy?: number | null;
+	createdAt?: string;
+	updatedAt?: string;
+}
+
+export interface IssueType {
+	id: number;
+	name: string;
+	projectId: number;
+	createdBy: number;
+	updatedBy?: number | null;
+}
+
+export interface IssueStatus {
+	id: number;
+	name: string;
+	projectId: number;
+	createdBy: number;
+	updatedBy?: number | null;
+}
+
+export interface Priority {
+	id: number;
+	name: string;
+	projectId: number;
+	createdBy: number;
+	updatedBy?: number | null;
+}
+
+export interface Tag {
+	id: number;
+	name: string;
+	projectId: number;
+	createdBy: number;
+	updatedBy?: number | null;
+}
+
+export interface Issue {
+	id: number;
+	key: string;
+	title: string;
+	description?: string | null;
+	assigneeId?: number | null;
+	projectId: number;
+	typeId: number;
+	statusId: number;
+	priorityId: number;
+	order: number;
+	createdBy: number;
+	updatedBy?: number | null;
+	createdAt?: string;
+	updatedAt?: string;
+}
+
+export interface IssueComment {
+	id: number;
+	content: string;
+	issueId: number;
+	userId: number;
+	createdBy: number;
+	updatedBy?: number | null;
+	createdAt?: string;
+	updatedAt?: string;
+}
+
+// =====================
+// Relation-aware types (for API responses)
+// =====================
+
+export interface ProjectWithRelations extends Project {
+	leadUser?: UserSafe;
+	issueTypes?: IssueType[];
+	issueStatuses?: IssueStatus[];
+	priorities?: Priority[];
+	tags?: Tag[];
+	members?: UserSafe[];
+}
+
+export interface IssueWithRelations extends Issue {
+	assigneeUser?: UserSafe | null;
+	type?: IssueType;
+	status?: IssueStatus;
+	priority?: Priority;
+	tags?: Tag[];
+	comments?: IssueCommentWithUser[];
+}
+
+export interface IssueCommentWithUser extends IssueComment {
+	user?: UserSafe;
+}
+
+// =====================
+// DTOs (requests)
+// =====================
+
+export interface CreateProjectDTO {
+	name: string;
+	key: string;
+	issueTypes?: Array<string | { name: string }>;
+	issueStatuses?: Array<string | { name: string }>;
+	priorities?: Array<string | { name: string }>;
+	projectMembers?: number[]; // user ids
+}
+
+export interface UpdateProjectDTO {
+	name?: string;
+	key?: string;
+}
+
+export interface CreateIssueDTO {
+	title: string;
+	description?: string;
+	assigneeId?: number;
+	typeId: number;
+	statusId: number;
+	priorityId: number;
+	order?: number;
+}
+
+export interface UpdateIssueDTO {
+	title?: string;
+	description?: string;
+	assigneeId?: number | null;
+	typeId?: number;
+	statusId?: number;
+	priorityId?: number;
+	order?: number;
+}
+
+export interface CreateIssueCommentDTO {
+	content: string;
+	issueId: number;
+}
+
+// Short helper types for common list responses
+export type ProjectsListResponse = ApiResponse<ProjectWithRelations[]>;
+export type IssuesListResponse = ApiResponse<IssueWithRelations[]>;
+
+// End of generated types

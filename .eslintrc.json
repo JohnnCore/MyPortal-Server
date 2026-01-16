@@ -1,0 +1,18 @@
+{
+  "env": {
+    "node": true,
+    "es2021": true
+  },
+  "extends": ["eslint:recommended", "plugin:node/recommended", "plugin:prettier/recommended"],
+  "rules": {
+    "no-unused-vars": ["warn", { "argsIgnorePattern": "^_" }],
+    "no-console": "off",
+    "curly": ["error", "all"],
+    "eqeqeq": ["error", "always"],
+    "consistent-return": "error",
+    "no-throw-literal": "error",
+    "no-async-promise-executor": "error",
+    "require-await": "warn",
+    "no-return-await": "error"
+  }
+}

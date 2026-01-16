@@ -25,3 +25,6 @@ dist-ssr
 .env
 
 database.sqlite
+
+migrations/*.js
+seeders/*.js
