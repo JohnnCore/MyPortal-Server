@@ -1,11 +1,18 @@
-const { Strategy: JwtStrategy, ExtractJwt } = require("passport-jwt");
-const passport = require("passport");
-const User = require("../models/users");
-require("dotenv").config();
+const { Strategy: JwtStrategy } = require('passport-jwt');
+const passport = require('passport');
+const { User } = require('../models');
+const { logger } = require('../lib/logger');
+require('dotenv').config();
+
+const cookieExtractor = (req) => {
+  if (req && req.cookies) {
+    return req.cookies['accessToken'];
+  }
+  return null;
+};
 
 const opts = {
-  // Extract token from Authorization: Bearer <token>
-  jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+  jwtFromRequest: cookieExtractor,
   secretOrKey: process.env.JWT_SECRET,
 };
 
@@ -16,14 +23,16 @@ passport.use(
       const user = await User.findByPk(jwt_payload.id);
 
       if (user) {
-        return done(null, user); // attaches user to req.user
+        return done(null, user);
       } else {
-        console.log("No user found with this ID");
-
-        return done(null, false); // no user found
+        logger.warn('JWT authentication failed: no user found', {
+          userId: jwt_payload.id,
+        });
+        return done(null, false);
       }
     } catch (err) {
-      return done(err, false); // error occurred
+      logger.error('JWT authentication error', { error: err.message });
+      return done(err, false);
     }
   })
 );

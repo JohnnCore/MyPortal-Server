@@ -1,105 +1,68 @@
-const Issue = require("../models/issue/issue");
-const IssueType = require("../models/issue/issueType");
-const IssueStatus = require("../models/issue/issueStatus");
-const IssuePriority = require("../models/issue/issuePriority");
-const Project = require("../models/project/project");
-const mockIssues = [
-  {
-    id: 1,
-    projectId: 101,
-    type: "Bug",
-    key: "PROJ-001",
-    summary: "User unable to log in",
-    description:
-      "Users are experiencing login issues where the system fails to authenticate them.",
-    status: "Open",
-    priority: "High",
-    tags: ["authentication", "login", "critical"],
-    assignee: 3,
-    reporter: 5,
-    createdAt: "2025-09-01T12:34:56Z",
-    updatedAt: "2025-09-01T12:45:00Z",
-  },
-  {
-    id: 2,
-    projectId: 102,
-    type: "Task",
-    key: "PROJ-002",
-    summary: "Design homepage UI",
-    description: "Create a high-fidelity design for the homepage layout.",
-    status: "In Progress",
-    priority: "Medium",
-    tags: ["UI", "design", "frontend"],
-    assignee: 2,
-    reporter: 6,
-    createdAt: "2025-09-05T08:20:10Z",
-    updatedAt: "2025-09-06T09:25:30Z",
-  },
-  {
-    id: 3,
-    projectId: 103,
-    type: "Story",
-    key: "PROJ-003",
-    summary: "Implement user profile page",
-    description: "Build a user profile page with editable fields and settings.",
-    status: "Closed",
-    priority: "Low",
-    tags: ["frontend", "user-profile", "low-priority"],
-    assignee: 7,
-    reporter: 4,
-    createdAt: "2025-08-20T10:15:00Z",
-    updatedAt: "2025-09-01T16:45:25Z",
-  },
-  {
-    id: 4,
-    projectId: 104,
-    type: "Bug",
-    key: "PROJ-004",
-    summary: "API response delay",
-    description:
-      "The API takes more than 5 seconds to respond during peak usage.",
-    status: "Open",
-    priority: "Critical",
-    tags: ["api", "performance", "urgent"],
-    assignee: 8,
-    reporter: 2,
-    createdAt: "2025-09-10T15:50:00Z",
-    updatedAt: "2025-09-12T13:20:30Z",
-  },
-  {
-    id: 5,
-    projectId: 105,
-    type: "Task",
-    key: "PROJ-005",
-    summary: "Update documentation",
-    description:
-      "Revise the API documentation to reflect recent changes in endpoints.",
-    status: "To Do",
-    priority: "Medium",
-    tags: ["documentation", "api", "writing"],
-    assignee: 6,
-    reporter: 1,
-    createdAt: "2025-09-12T17:30:05Z",
-    updatedAt: "2025-09-12T17:30:05Z",
-  },
-];
+const { logger } = require('../lib/logger');
+const { parsePaginationParams, buildPaginationMeta } = require('../lib/pagination');
+const { issueService } = require('../services');
 
 exports.getIssues = async (req, res, next) => {
   try {
-    const issues = await Issue.findAll({
-      include: ["type", "status", "priority", "project"], // associations
-      order: [["createdAt", "DESC"]], // newest first
+    const { projectId } = req.params;
+    if (!projectId)
+      return res.status(400).json({
+        status: 'error',
+        error: { code: 400, message: 'Missing projectId parameter' },
+      });
+
+    // Parse pagination params
+    const { limit, offset } = parsePaginationParams(req.query);
+
+    // Use service to get issues
+    const { issues, totalCount } = await issueService.getIssuesByProject(projectId, {
+      limit,
+      offset,
     });
 
-    res.json({ data: issues, total: issues.length });
+    logger.info('Issues retrieved', {
+      projectId,
+      count: issues.length,
+      totalCount,
+      limit,
+      offset,
+    });
+
+    res.json({
+      status: 'success',
+      data: issues,
+      pagination: buildPaginationMeta(totalCount, limit, offset),
+    });
   } catch (err) {
+    logger.error('Failed to retrieve issues', {
+      projectId: req.params.projectId,
+      error: err.message,
+    });
     next(err);
   }
 };
 
-exports.getIssue = (req, res) => {
-  res.json({ data: mockIssues, total: mockIssues.length });
-  // res.status(400).json({ message: "Not" });
+exports.getIssue = async (req, res, next) => {
+  try {
+    const { id, projectId } = req.params;
+    if (!projectId)
+      return res.status(400).json({
+        status: 'error',
+        error: { code: 400, message: 'Missing projectId parameter' },
+      });
+
+    const issue = await issueService.getIssueById(id, projectId);
+
+    if (!issue)
+      return res.status(404).json({
+        status: 'error',
+        error: { code: 404, message: 'Issue not found' },
+      });
+
+    res.json({ status: 'success', data: issue });
+  } catch (err) {
+    next(err);
+  }
 };
 
 exports.createIssue = async (req, res, next) => {
@@ -108,51 +71,210 @@ exports.createIssue = async (req, res, next) => {
       projectId,
       title,
       description,
-      tags,
+      tags = [],
       assignee,
-      reporter,
       typeId,
       statusId,
       priorityId,
     } = req.body;
 
-    // Validate foreign keys exist
-    const [type, status, priority, project] = await Promise.all([
-      IssueType.findByPk(typeId),
-      IssueStatus.findByPk(statusId),
-      IssuePriority.findByPk(priorityId),
-      Project.findByPk(1),
-    ]);
+    // Basic validation
+    if (!projectId) {
+      return res.status(400).json({
+        status: 'error',
+        error: { code: 400, message: 'Missing projectId' },
+      });
+    }
 
-    if (!type) return res.status(400).json({ message: "Invalid typeId" });
-    if (!status) return res.status(400).json({ message: "Invalid statusId" });
-    if (!priority)
-      return res.status(400).json({ message: "Invalid priorityId" });
-    if (!project) return res.status(400).json({ message: "Invalid projectId" });
+    logger.info('Creating issue', { projectId });
 
-    const key = `${project.key}-${Math.floor(1000 + Math.random() * 9000)}`; // e.g. PROJ-1234
-
-    const issue = await Issue.create({
-      projectId: 1,
-      key,
+    // Delegate to service (service handles transactions internally)
+    const result = await issueService.createIssueWithValidation({
+      projectId,
       title,
       description,
       tags,
-      assignee,
-      reporter,
+      assigneeId: assignee || null,
+      typeId,
+      statusId,
+      priorityId: priorityId || 1,
+      createdBy: req.user?.id || null,
+    });
+
+    if (!result.success) {
+      const statusCode = result.code || 400;
+      return res.status(statusCode).json({
+        status: 'error',
+        error: { code: statusCode, message: result.error },
+      });
+    }
+
+    res.status(201).json({
+      status: 'success',
+      data: result.data,
+      message: 'Issue created successfully',
+    });
+  } catch (err) {
+    logger.error('Failed to create issue', {
+      projectId: req.body.projectId,
+      error: err.message,
+    });
+    next(err);
+  }
+};
+
+exports.updateIssue = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { title, description, assignee, typeId, statusId, priorityId, tags = [] } = req.body;
+
+    // Delegate to service (service handles transactions internally)
+    const result = await issueService.updateIssueWithValidation(id, {
+      title,
+      description,
+      assigneeId: assignee,
       typeId,
       statusId,
       priorityId,
+      tags,
+      updatedBy: req.user?.id || null,
     });
 
-    const fullIssue = await Issue.findByPk(issue.id, {
-      include: ["type", "status", "priority"],
-    });
+    if (!result.success) {
+      const statusCode = result.code || 400;
+      return res.status(statusCode).json({
+        status: 'error',
+        error: { code: statusCode, message: result.error },
+      });
+    }
 
-    res.status(201).json(fullIssue);
+    res.json({
+      status: 'success',
+      data: result.data,
+      message: 'Issue updated successfully',
+    });
   } catch (err) {
-    // console.log(err);
+    logger.error('Failed to update issue', {
+      issueId: req.params.id,
+      error: err.message,
+    });
+    next(err);
+  }
+};
 
+exports.moveIssue = async (req, res, next) => {
+  try {
+    const { issueId, statusId, newIndex } = req.body;
+
+    // Validation
+    if (!issueId || statusId === undefined || newIndex === undefined) {
+      return res.status(400).json({
+        status: 'error',
+        error: {
+          code: 400,
+          message: 'issueId, statusId and newIndex are required',
+        },
+      });
+    }
+
+    logger.info('Moving issue', {
+      issueId,
+      toStatus: statusId,
+      toIndex: newIndex,
+    });
+
+    // Use service to move issue (service handles transactions internally)
+    const result = await issueService.moveIssue(issueId, statusId, newIndex);
+
+    if (result.error) {
+      return res.status(404).json({
+        status: 'error',
+        error: { code: 404, message: result.error },
+      });
+    }
+
+    logger.info('Issue moved successfully', {
+      issueId,
+      fromStatus: result.oldStatusId,
+      toStatus: statusId,
+      newOrder: newIndex,
+    });
+
+    // Fetch updated issues for this status using service
+    const updatedIssues = await issueService.getIssuesByStatus(statusId);
+
+    res.json({
+      status: 'success',
+      data: { issue: result.issue, updatedIssues },
+      message: 'Issue moved and reordered successfully',
+    });
+  } catch (err) {
+    logger.error('Failed to move issue', {
+      issueId: req.body.issueId,
+      error: err.message,
+    });
+    next(err);
+  }
+};
+
+// Create a comment for an issue
+exports.createComment = async (req, res, next) => {
+  try {
+    const { issueId, content } = req.body;
+    const userId = req.user.id;
+
+    if (!issueId || !userId || !content) {
+      return res.status(400).json({
+        status: 'error',
+        error: { code: 400, message: 'Missing required fields' },
+      });
+    }
+
+    // Use service to create comment
+    const comment = await issueService.createComment({
+      issueId,
+      userId,
+      content,
+    });
+
+    if (comment.error) {
+      return res.status(404).json({
+        status: 'error',
+        error: { code: 404, message: comment.error },
+      });
+    }
+
+    res.status(201).json({
+      status: 'success',
+      data: comment,
+      message: 'Comment created',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// List all comments for an issue
+exports.getComments = async (req, res, next) => {
+  try {
+    const { id: issueId } = req.params;
+
+    if (!issueId) {
+      return res.status(400).json({
+        status: 'error',
+        error: { code: 400, message: 'Missing issueId parameter' },
+      });
+    }
+
+    // Use service to get comments
+    const comments = await issueService.getComments(issueId);
+
+    res.json({
+      status: 'success',
+      data: comments,
+      pagination: { total_count: comments.length },
+    });
+  } catch (err) {
     next(err);
   }
 };
