@@ -297,6 +297,38 @@ exports.createComment = async (req, res, next) => {
       userId,
       content,
     });
+  } catch (err) {
+    logger.error('Failed to update issue', {
+      issueId: req.params.id,
+      error: err.message,
+    });
+    next(err);
+  }
+};
+
+exports.moveIssue = async (req, res, next) => {
+  try {
+    const { issueId, statusId, newIndex } = req.body;
+
+    // Validation
+    if (!issueId || statusId === undefined || newIndex === undefined) {
+      return res.status(400).json({
+        status: 'error',
+        error: {
+          code: 400,
+          message: 'issueId, statusId and newIndex are required',
+        },
+      });
+    }
+
+    logger.info('Moving issue', {
+      issueId,
+      toStatus: statusId,
+      toIndex: newIndex,
+    });
+
+    // Use service to move issue (service handles transactions internally)
+    const result = await issueService.moveIssue(issueId, statusId, newIndex);
 
     if (comment.error) {
       return res.status(404).json({
