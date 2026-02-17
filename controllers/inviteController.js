@@ -80,7 +80,10 @@ exports.acceptInvite = async (req, res, next) => {
 
     // Find invite by token
     const invite = await inviteService.findByToken(token);
-    console.log(invite);
+    logger.debug('Invite fetched for token', {
+      token,
+      inviteId: invite?.id,
+    });
 
     // Validate invite
     const validation = inviteService.validateInvite(invite, req.user?.email);
