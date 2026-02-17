@@ -1,5 +1,6 @@
 const { createClient } = require('redis');
 const { logger } = require('../lib/logger');
+const { REDIS } = require('./constants');
 
 // Get Redis URL with validation - use default only if valid
 const getRedisUrl = () => {
@@ -21,10 +22,10 @@ const client = createClient({ url });
 let connectPromise = null;
 
 // Connection retry/backoff configuration (override with env vars in prod)
-const MAX_RETRIES = Number.parseInt(process.env.REDIS_CONNECT_MAX_RETRIES || '5', 10);
-const INITIAL_BACKOFF_MS = Number.parseInt(process.env.REDIS_CONNECT_BACKOFF_MS || '100', 10);
-const MAX_BACKOFF_MS = Number.parseInt(process.env.REDIS_CONNECT_MAX_BACKOFF_MS || '2000', 10);
-const BACKOFF_FACTOR = Number.parseFloat(process.env.REDIS_CONNECT_BACKOFF_FACTOR || '2');
+const MAX_RETRIES = REDIS.REDIS_CONNECT_MAX_RETRIES;
+const INITIAL_BACKOFF_MS = REDIS.REDIS_CONNECT_BACKOFF_MS;
+const MAX_BACKOFF_MS = REDIS.REDIS_CONNECT_MAX_BACKOFF_MS;
+const BACKOFF_FACTOR = REDIS.REDIS_CONNECT_BACKOFF_FACTOR;
 
 client.on('error', (err) => {
   logger.error('Redis Client Error', err);

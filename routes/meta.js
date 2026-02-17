@@ -5,10 +5,11 @@ const {
   renameIssueStatuses,
   getIssuePriorities,
   createIssueStatus,
+  reorderStatus,
 } = require('../controllers/metaController');
 
 const { getProjectTags, createProjectTag } = require('../controllers/tagController');
-const { projectIdInParamsValidator } = require('../middleware/validators');
+const { projectIdInParamsValidator, reorderStatusValidators } = require('../middleware/validators');
 
 const router = express.Router();
 
@@ -28,6 +29,13 @@ router.get('/projects/:projectId/statuses', projectIdInParamsValidator, getIssue
 router.post('/projects/:projectId/statuses', projectIdInParamsValidator, createIssueStatus);
 // PUT /api/meta/projects/:projectId/statuses/:statusId
 router.put('/projects/:projectId/statuses', projectIdInParamsValidator, renameIssueStatuses);
+// POST /api/meta/projects/:projectId/statuses/reorder - Reorder statuses
+router.post(
+  '/projects/:projectId/statuses/reorder',
+  projectIdInParamsValidator,
+  reorderStatusValidators,
+  reorderStatus
+);
 
 // Priorities
 // GET /api/meta/projects/:projectId/priorities
@@ -45,7 +53,6 @@ router.post('/projects/:projectId/tags', projectIdInParamsValidator, createProje
 // ============================================
 router.get('/types/:projectId', getIssueTypes);
 router.get('/statuses/:projectId', getIssueStatuses);
-router.put('/statuses/rename/:projectId', renameIssueStatuses);
 router.post('/statuses/create/:projectId', createIssueStatus);
 router.get('/priorities/:projectId', getIssuePriorities);
 router.get('/tags/:projectId', getProjectTags);

@@ -28,3 +28,5 @@ database.sqlite
 
 migrations/*.js
 seeders/*.js
+# Don't commit runtime DB secrets
+config/config.json

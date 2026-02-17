@@ -30,7 +30,7 @@ const csrfProtection = () => {
     // Get CSRF token from cookie and header
     const tokenFromCookie = req.cookies['XSRF-TOKEN'];
 
-    const tokenFromHeader = req.headers['x-xsrf-token'];
+    const tokenFromHeader = req.headers['x-xsrf-token'] || req.headers['x-csrf-token'];
 
     // Validate token
     if (!tokenFromCookie || !tokenFromHeader) {

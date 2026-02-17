@@ -22,7 +22,7 @@ function createRateLimiter({
     standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
     legacyHeaders: false, // Disable the `X-RateLimit-*` headers
     // Skip rate limiting in test environment to allow integration tests to run
-    skip: () => process.env.NODE_ENV === 'test',
+    skip: () => process.env.NODE_ENV === 'development',
     // If a custom keyGenerator is provided use it, otherwise leave undefined
     // so express-rate-limit will use its built-in IP-based key generator which
     // correctly handles IPv6. Note: behind proxies/load balancers this relies on

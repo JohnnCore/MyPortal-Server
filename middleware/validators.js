@@ -105,10 +105,9 @@ const registerValidators = [
     .normalizeEmail(),
 
   body('password')
-    // 1️⃣ Enforce hard policy
     .isStrongPassword({
-      minLength: 8,
-      maxLength: 255,
+      minLength: VALIDATION.PASSWORD_MIN_LENGTH,
+      maxLength: VALIDATION.PASSWORD_MAX_LENGTH,
       minLowercase: 1,
       minUppercase: 1,
       minNumbers: 1,
@@ -116,12 +115,11 @@ const registerValidators = [
     })
     .withMessage(VALIDATION.PASSWORD_MESSAGE)
 
-    // 2️⃣ Enforce real-world strength
     .custom((password) => {
       const { score } = zxcvbn(password);
 
       // 0–4 scale → 3+ is strong enough for most apps
-      if (score < 3) {
+      if (score < VALIDATION.PASSWORD_MIN_STRENGTH) {
         throw new Error('Password is too weak. Avoid common words or patterns.');
       }
 
@@ -293,6 +291,78 @@ const paginationValidators = [
 ];
 
 // ============================================
+// Issue Filtering Validators
+// ============================================
+
+/**
+ * Custom validator for comma-separated integers or array of integers
+ */
+const validateIntegerList = (value) => {
+  if (Array.isArray(value)) {
+    // Handle array format (?statusId=1&statusId=2)
+    return value.every((v) => Number.isInteger(parseInt(v, 10)) && parseInt(v, 10) > 0);
+  }
+  if (typeof value === 'string') {
+    // Handle comma-separated format (?statusId=1,2,3)
+    const parts = value
+      .split(',')
+      .map((v) => v.trim())
+      .filter(Boolean);
+    return parts.length > 0 && parts.every((v) => !isNaN(v) && parseInt(v, 10) > 0);
+  }
+  // Handle single integer
+  return Number.isInteger(parseInt(value, 10)) && parseInt(value, 10) > 0;
+};
+
+const issueFilterValidators = [
+  query('statusId')
+    .optional()
+    .custom(validateIntegerList)
+    .withMessage('statusId must be a positive integer or comma-separated list of integers'),
+  query('typeId')
+    .optional()
+    .custom(validateIntegerList)
+    .withMessage('typeId must be a positive integer or comma-separated list of integers'),
+  query('priorityId')
+    .optional()
+    .custom(validateIntegerList)
+    .withMessage('priorityId must be a positive integer or comma-separated list of integers'),
+  query('assigneeId')
+    .optional()
+    .custom(validateIntegerList)
+    .withMessage('assigneeId must be a positive integer or comma-separated list of integers'),
+  query('createdBy')
+    .optional()
+    .custom(validateIntegerList)
+    .withMessage('createdBy must be a positive integer or comma-separated list of integers'),
+  query('tags')
+    .optional()
+    .custom((value) => {
+      // Allow comma-separated tag IDs or tag names
+      if (Array.isArray(value)) {
+        return value.length > 0;
+      }
+      if (typeof value === 'string') {
+        const parts = value
+          .split(',')
+          .map((v) => v.trim())
+          .filter(Boolean);
+        return parts.length > 0;
+      }
+      return false;
+    })
+    .withMessage('tags must be a comma-separated list or array'),
+  query('search')
+    .optional()
+    .isString()
+    .trim()
+    .isLength({ min: 1, max: 100 })
+    .withMessage('search must be 1-100 characters')
+    .customSanitizer(sanitizeInput),
+  validate,
+];
+
+// ============================================
 // Invite Validators
 // ============================================
 
@@ -336,6 +406,12 @@ const createCommentValidators = [
   validate,
 ];
 
+const reorderStatusValidators = [
+  body('statusId').isInt({ min: 1 }).withMessage('statusId is required'),
+  body('newIndex').isInt({ min: 0 }).withMessage('newIndex must be a non-negative integer'),
+  validate,
+];
+
 module.exports = {
   validate,
   // Auth
@@ -351,6 +427,7 @@ module.exports = {
   updateIssueValidators,
   moveIssueValidators,
   issueIdParamValidator,
+  issueFilterValidators,
   // Pagination
   paginationValidators,
   // Invite
@@ -360,4 +437,6 @@ module.exports = {
   createTagValidators,
   // Comment
   createCommentValidators,
+  // Meta
+  reorderStatusValidators,
 };
