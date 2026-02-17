@@ -1,6 +1,5 @@
 /**
  * Application constants - centralized configuration values
- * Avoid magic numbers and strings throughout the codebase
  */
 
 module.exports = {
@@ -10,13 +9,26 @@ module.exports = {
     COOKIE_MAX_AGE_MS: 15 * 60 * 1000, // 15 minutes in milliseconds
     REFRESH_COOKIE_MAX_AGE_MS: 7 * 24 * 60 * 60 * 1000, // 7 days in milliseconds
     CSRF_MAX_AGE_MS: 7 * 24 * 60 * 60 * 1000, // 7 days in milliseconds
+
     // Account lockout settings (can be overridden via env vars)
     MAX_FAILED_LOGIN_ATTEMPTS: parseInt(process.env.MAX_FAILED_LOGIN_ATTEMPTS, 10) || 5,
     ACCOUNT_LOCKOUT_MINUTES: parseInt(process.env.ACCOUNT_LOCKOUT_MINUTES, 10) || 15,
   },
 
+  REDIS: {
+    REDIS_CONNECT_MAX_RETRIES: parseInt(process.env.REDIS_CONNECT_MAX_RETRIES, 10) || 5,
+    REDIS_CONNECT_BACKOFF_MS: parseInt(process.env.REDIS_CONNECT_BACKOFF_MS, 10) || 100,
+    REDIS_CONNECT_BACKOFF_FACTOR: parseFloat(process.env.REDIS_CONNECT_BACKOFF_FACTOR) || 2,
+    REDIS_CONNECT_MAX_BACKOFF_MS: parseInt(process.env.REDIS_CONNECT_MAX_BACKOFF_MS, 10) || 2000,
+
+    SESSION_TTL_SECONDS: parseInt(process.env.REDIS_SESSION_TTL_SECONDS, 10) || 60 * 60 * 24, // 24 hours
+    RATE_LIMIT_TTL_SECONDS: parseInt(process.env.REDIS_RATE_LIMIT_TTL_SECONDS, 10) || 60 * 15, // 15 minutes
+
+    META_TTL_SECONDS: parseInt(process.env.META_CACHE_TTL_SECONDS, 10) || 1 * 60 * 60 * 24, // 24 hours in seconds
+  },
+
   RATE_LIMIT: {
-    WINDOW_MS: 15 * 60 * 1000, // 15 minutes
+    WINDOW_MS: 5 * 60 * 1000, // 5 minutes
     MAX_REQUESTS: 100,
     AUTH_MAX_REQUESTS: 10,
   },
@@ -38,11 +50,6 @@ module.exports = {
     PASSWORD_MAX_LENGTH: 128,
     // Password strength (zxcvbn score 0-4, 3+ recommended for production)
     PASSWORD_MIN_STRENGTH: parseInt(process.env.PASSWORD_MIN_STRENGTH, 10) || 3,
-    // Require between 8 and 128 chars, at least one lower, one upper,
-    // one digit and one special char from the allowed set. The final
-    // pattern enforces the full-string match and length.
-    PASSWORD_REGEX:
-      /^(?=.{8,128}$)(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]+$/,
     PASSWORD_MESSAGE:
       'Password must be 8-128 characters with uppercase, lowercase, number, and special character (@$!%*?&)',
 
@@ -58,8 +65,6 @@ module.exports = {
     TAG_NAME_MAX_LENGTH: 50,
     COMMENT_MAX_LENGTH: 5000,
   },
-
-  META_TTL: parseInt(process.env.META_CACHE_TTL_SECONDS, 10) || 1 * 60 * 60 * 24, // 24 hours in seconds
 
   // Server timeouts
   TIMEOUTS: {

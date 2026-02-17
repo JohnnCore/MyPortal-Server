@@ -20,48 +20,120 @@ class ProjectService {
    * Get all projects accessible by a user
    * User must be lead, creator, or member
    */
-  async getAccessibleProjects(userId) {
-    // Projects where user is lead or creator
-    const ownedProjects = await this.Project.findAll({
-      where: {
-        [Op.or]: [{ leadId: userId }, { createdBy: userId }],
+  async getAccessibleProjects(userId, options = {}) {
+    // options: { page, perPage, q, sortBy, order }
+    const page = Math.max(1, parseInt(options.page, 10) || 1);
+    const perPage = Math.min(
+      100,
+      Math.max(1, parseInt(options.perPage || options.per_page, 10) || 20)
+    );
+    const offset = (page - 1) * perPage;
+    const q = options.q ? String(options.q).trim() : null;
+
+    const sortByRaw = options.sortBy || options.sort_by || 'id';
+    const allowedSort = ['id', 'name', 'key', 'createdAt', 'updatedAt'];
+    const sortBy = allowedSort.includes(sortByRaw) ? sortByRaw : 'id';
+    const order = String(options.order || 'asc').toUpperCase() === 'DESC' ? 'DESC' : 'ASC';
+
+    // Build search filter for name
+    const nameFilter = q ? { name: { [Op.iLike || Op.like]: `%${q}%` } } : null;
+
+    // Query owned projects (lead or createdBy)
+    const ownedWhere = {
+      [Op.or]: [{ leadId: userId }, { createdBy: userId }],
+    };
+    if (nameFilter) {
+      ownedWhere[Op.and] = ownedWhere[Op.and] || [];
+      ownedWhere[Op.and].push(nameFilter);
+    }
+
+    const include = [
+      {
+        model: this.User,
+        as: 'members',
+        attributes: ['id', 'username', 'email'],
+        through: { attributes: [] },
+        required: false,
       },
-      include: [
-        {
-          model: this.User,
-          as: 'members',
-          attributes: ['id'],
-          through: { attributes: [] },
-          required: false,
-        },
-      ],
-      order: [['id', 'ASC']],
+      {
+        model: this.User,
+        as: 'leadUser',
+        attributes: ['id', 'username', 'email'],
+        required: false,
+      },
+    ];
+
+    const ownedProjects = await this.Project.findAll({
+      where: ownedWhere,
+      include,
     });
 
-    // Projects where user is a member (but not lead/creator)
+    // Query projects where user is a member
+    const memberInclude = [
+      {
+        model: this.User,
+        as: 'members',
+        where: { id: userId },
+        attributes: ['id', 'username', 'email'],
+        through: { attributes: [] },
+        required: true,
+      },
+      {
+        model: this.User,
+        as: 'leadUser',
+        attributes: ['id', 'username', 'email'],
+        required: false,
+      },
+    ];
+
+    const memberWhere = {};
+    if (nameFilter) {
+      memberWhere[Op.and] = [nameFilter];
+    }
+
     const memberProjects = await this.Project.findAll({
-      include: [
-        {
-          model: this.User,
-          as: 'members',
-          where: { id: userId },
-          attributes: ['id'],
-          through: { attributes: [] },
-          required: true,
-        },
-      ],
-      order: [['id', 'ASC']],
+      where: memberWhere,
+      include: memberInclude,
     });
 
-    // Merge and deduplicate
+    // Merge and deduplicate projects by id
     const projectMap = new Map();
     [...ownedProjects, ...memberProjects].forEach((p) => {
-      if (!projectMap.has(p.id)) {
-        projectMap.set(p.id, p);
-      }
+      if (!projectMap.has(p.id)) projectMap.set(p.id, p);
     });
 
-    return Array.from(projectMap.values()).sort((a, b) => a.id - b.id);
+    const merged = Array.from(projectMap.values());
+
+    // Sort merged list
+    merged.sort((a, b) => {
+      let va = a[sortBy];
+      let vb = b[sortBy];
+      if (sortBy === 'name') {
+        va = (va || '').toString().toLowerCase();
+        vb = (vb || '').toString().toLowerCase();
+        return order === 'ASC' ? va.localeCompare(vb) : vb.localeCompare(va);
+      }
+      // numeric/date fallback
+      if (va == null) return 1;
+      if (vb == null) return -1;
+      if (va < vb) return order === 'ASC' ? -1 : 1;
+      if (va > vb) return order === 'ASC' ? 1 : -1;
+      return 0;
+    });
+
+    const total = merged.length;
+    const pageRows = merged.slice(offset, offset + perPage);
+    const totalPages = Math.ceil(total / perPage) || 1;
+
+    return {
+      projects: pageRows,
+      pagination: {
+        total_count: total,
+        page,
+        per_page: perPage,
+        total_pages: totalPages,
+      },
+    };
   }
 
   /**
@@ -140,6 +212,7 @@ class ProjectService {
       name,
       key,
       issueTypes = [],
+      stories = [],
       issueStatuses = [],
       priorities = [],
       projectMembers = [],
@@ -197,6 +270,15 @@ class ProjectService {
         await this.IssueStatus.bulkCreate(statusesData, { transaction: t });
       }
 
+      if (stories.length > 0) {
+        const storiesData = stories.map((story) => ({
+          name: story.name || story,
+          projectId: project.id,
+          createdBy: userId,
+        }));
+        await this.Story.bulkCreate(storiesData, { transaction: t });
+      }
+
       if (priorities.length > 0) {
         const prioritiesData = priorities.map((priority) => ({
           name: priority.name || priority,
@@ -234,6 +316,11 @@ class ProjectService {
         {
           model: this.User,
           as: 'members',
+          attributes: ['id', 'username', 'email'],
+        },
+        {
+          model: this.User,
+          as: 'leadUser',
           attributes: ['id', 'username', 'email'],
         },
       ],

@@ -10,11 +10,6 @@ module.exports = async function projectMember(req, res, next) {
         error: { code: 401, message: 'Authentication required' },
       });
 
-    // Determine project id only from route params.
-    // Prefer routes that use a dedicated `:projectId` param. The generic `:id` param
-    // is supported only for routes where `:id` is known to refer to a project
-    // identifier. Do NOT trust `req.body.projectId` for authorization checks because
-    // an attacker can override the path-based id by sending a crafted body.
     const { projectId: routeProjectId, id: routeId } = req.params || {};
 
     const projectId = routeProjectId ?? routeId;

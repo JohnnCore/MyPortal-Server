@@ -151,7 +151,7 @@ exports.login = async (req, res, next) => {
 
     logger.info('User logged in', { userId: user.id, username: user.username });
 
-    res.json({
+    res.status(200).json({
       status: 'success',
       data: authService.formatUserResponse(user),
       message: 'Login successful',

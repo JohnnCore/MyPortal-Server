@@ -1,15 +1,7 @@
 const { metaService } = require('../services');
 const { logger } = require('../lib/logger');
 const cache = require('../lib/cache');
-const { META_TTL } = require('../config/constants');
-
-// TTL for meta/reference data (24 hours). We invalidate on writes, TTL is safety net.
-/**
- * Time-to-live (TTL) for meta cache, in seconds.
- * Reads the value from the environment variable META_CACHE_TTL_SECONDS and parses it as a base-10 integer.
- * If the variable is unset or not a valid number, falls back to 86400 (24 hours).
- * @type {number}
- */
+const { REDIS } = require('../config/constants');
 
 exports.getIssueTypes = async (req, res, next) => {
   try {
@@ -22,7 +14,9 @@ exports.getIssueTypes = async (req, res, next) => {
     }
 
     const key = `meta:types:project:${projectId}`;
-    const types = await cache.getOrSet(key, META_TTL, () => metaService.getIssueTypes(projectId));
+    const types = await cache.getOrSet(key, REDIS.META_TTL_SECONDS, () =>
+      metaService.getIssueTypes(projectId)
+    );
     res.json({
       status: 'success',
       data: types,
@@ -49,7 +43,7 @@ exports.getIssueStatuses = async (req, res, next) => {
 
     const key = `meta:statuses:project:${projectId}`;
 
-    const statuses = await cache.getOrSet(key, META_TTL, () =>
+    const statuses = await cache.getOrSet(key, REDIS.META_TTL_SECONDS, () =>
       metaService.getIssueStatuses(projectId)
     );
     res.json({
@@ -198,7 +192,7 @@ exports.getIssuePriorities = async (req, res, next) => {
     }
 
     const key = `meta:priorities:project:${projectId}`;
-    const priorities = await cache.getOrSet(key, META_TTL, () =>
+    const priorities = await cache.getOrSet(key, REDIS.META_TTL_SECONDS, () =>
       metaService.getPriorities(projectId)
     );
     res.json({
@@ -209,6 +203,68 @@ exports.getIssuePriorities = async (req, res, next) => {
   } catch (err) {
     logger.error('Failed to get issue priorities', {
       projectId: req.params.projectId,
+      error: err.message,
+    });
+    next(err);
+  }
+};
+
+exports.reorderStatus = async (req, res, next) => {
+  try {
+    const { projectId } = req.params;
+    const { statusId, newIndex } = req.body;
+
+    if (!projectId) {
+      return res.status(400).json({
+        status: 'error',
+        error: { code: 400, message: 'Missing projectId' },
+      });
+    }
+
+    if (!statusId || newIndex === undefined || newIndex === null) {
+      return res.status(400).json({
+        status: 'error',
+        error: { code: 400, message: 'Missing statusId or newIndex' },
+      });
+    }
+
+    if (typeof newIndex !== 'number' || newIndex < 0) {
+      return res.status(400).json({
+        status: 'error',
+        error: { code: 400, message: 'newIndex must be a non-negative number' },
+      });
+    }
+
+    const status = await metaService.reorderStatus(statusId, newIndex, projectId);
+
+    logger.info('Status reordered successfully', {
+      projectId,
+      statusId,
+      newIndex,
+    });
+
+    // Invalidate statuses cache for this project
+    try {
+      await cache.del(`meta:statuses:project:${projectId}`);
+    } catch (err) {
+      logger.warn('Failed to invalidate statuses cache', {
+        projectId,
+        error: err.message,
+      });
+    }
+
+    // Fetch updated statuses for this project
+    const updatedStatuses = await metaService.getIssueStatuses(projectId);
+
+    res.json({
+      status: 'success',
+      data: { status, updatedStatuses },
+      message: 'Status reordered successfully',
+    });
+  } catch (err) {
+    logger.error('Failed to reorder status', {
+      projectId: req.params.projectId,
+      statusId: req.body.statusId,
       error: err.message,
     });
     next(err);

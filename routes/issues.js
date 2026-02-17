@@ -17,6 +17,7 @@ const {
   issueIdParamValidator,
   projectIdInParamsValidator,
   paginationValidators,
+  issueFilterValidators,
   createCommentValidators,
 } = require('../middleware/validators');
 const router = express.Router();
@@ -32,6 +33,7 @@ router.get(
   '/projects/:projectId',
   projectIdInParamsValidator,
   paginationValidators,
+  issueFilterValidators,
   projectMember,
   getIssues
 );
@@ -53,11 +55,21 @@ router.post('/projects/:projectId/reorder', moveIssueValidators, projectMember, 
 // Note: projectId is required for authorization via projectMember middleware
 // ============================================
 
-// POST /api/issues/issues/:id/comments - Create a comment
-router.post('/:id/comments', createCommentValidators, projectMember, createComment);
+// POST /api/issues/:id/comments - Create a comment
+router.post(
+  '/projects/:projectId/:issueId/comments',
+  createCommentValidators,
+  projectMember,
+  createComment
+);
 
-// GET /api/issues/issues/:id/comments - Get comments for an issue
-router.get('/:id/comments', paginationValidators, projectMember, getComments);
+// GET /api/issues/:id/comments - Get comments for an issue
+router.get(
+  '/projects/:projectId/:issueId/comments',
+  paginationValidators,
+  projectMember,
+  getComments
+);
 
 // ============================================
 // Legacy routes (deprecated - for backward compatibility)
@@ -90,7 +102,7 @@ router.get(
   getIssue
 );
 router.post(
-  '/create',
+  '/projects/:projectId',
   deprecationMiddleware('/api/v1/issues/projects/:projectId'),
   createIssueValidators,
   projectMember,

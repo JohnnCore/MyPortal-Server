@@ -64,7 +64,7 @@ exports.attachTagsToIssue = async (req, res, next) => {
   try {
     const { issueId } = req.params;
     const { tags } = req.body;
-    const userId = req.user?.id;
+    const user = req.user;
 
     if (!Array.isArray(tags)) {
       return res.status(400).json({
@@ -77,7 +77,7 @@ exports.attachTagsToIssue = async (req, res, next) => {
       issueId,
       tags,
       req.body.projectId || req.params.projectId,
-      userId
+      user
     );
 
     if (!result.success) {

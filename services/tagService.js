@@ -23,34 +23,36 @@ class TagService {
   /**
    * Find or create a tag by name
    */
-  async findOrCreate({ name, projectId, createdBy }) {
-    const [tag] = await this.Tag.findOrCreate({
+  async findOrCreate({ name, projectId, createdBy, transaction = null }) {
+    const options = {
       where: { name: name.trim(), projectId },
       defaults: { name: name.trim(), projectId, createdBy },
-    });
+    };
+    if (transaction) options.transaction = transaction;
+    const [tag] = await this.Tag.findOrCreate(options);
     return tag;
   }
 
   /**
    * Find tag by ID in project
    */
-  async findById(tagId, projectId) {
-    return this.Tag.findOne({
-      where: { id: tagId, projectId },
-    });
+  async findById(tagId, projectId, transaction = null) {
+    const options = { where: { id: tagId, projectId } };
+    if (transaction) options.transaction = transaction;
+    return this.Tag.findOne(options);
   }
 
   /**
    * Process tag array - resolves existing tags and creates new ones
    */
-  async processTags(tags, projectId, createdBy) {
+  async processTags(tags, projectId, user, transaction = null) {
     if (!Array.isArray(tags)) return [];
 
     const tagInstances = await Promise.all(
       tags.map(async (tag) => {
         // Existing tag by ID
         if (tag && Number.isInteger(tag.id) && tag.id > 0) {
-          const existing = await this.findById(tag.id, projectId);
+          const existing = await this.findById(tag.id, projectId, transaction);
           if (!existing) {
             throw new Error(`Tag id ${tag.id} not found for project ${projectId}`);
           }
@@ -65,7 +67,8 @@ class TagService {
           return this.findOrCreate({
             name: tag.name,
             projectId,
-            createdBy,
+            createdBy: user.id,
+            transaction,
           });
         }
 
@@ -74,7 +77,8 @@ class TagService {
           return this.findOrCreate({
             name: tag.name,
             projectId,
-            createdBy,
+            createdBy: user.id,
+            transaction,
           });
         }
 
@@ -88,7 +92,7 @@ class TagService {
   /**
    * Attach tags to an issue
    */
-  async attachTagsToIssue(issueId, tags, projectId, createdBy) {
+  async attachTagsToIssue(issueId, tags, projectId, user) {
     const issue = await this.Issue.findByPk(issueId);
     if (!issue) {
       return { success: false, error: 'Issue not found' };
@@ -98,7 +102,7 @@ class TagService {
     const resolvedProjectId = projectId || issue.projectId;
 
     // Reuse existing tag processing logic to resolve or create tags
-    const tagInstances = await this.processTags(tags, resolvedProjectId, createdBy);
+    const tagInstances = await this.processTags(tags, resolvedProjectId, user);
 
     await issue.setTags(tagInstances);
 

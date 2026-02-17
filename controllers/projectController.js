@@ -1,22 +1,36 @@
 const { logger } = require('../lib/logger');
 const { projectService } = require('../services');
+const { parsePaginationParams } = require('../lib/pagination');
 
 exports.getProjects = async (req, res, next) => {
   try {
     const userId = req.user.id;
 
-    // Use service to get accessible projects
-    const accessibleProjects = await projectService.getAccessibleProjects(userId);
+    // Use shared pagination helper to normalize limit/offset/page
+    const { limit, offset, page, sortOrder, sortBy } = parsePaginationParams(req.query);
+
+    // Build options expected by service
+    const pageForService = page || Math.floor(offset / limit) + 1;
+    const options = {
+      page: pageForService,
+      perPage: limit,
+      q: req.query.q || req.query.search,
+      sortBy: sortBy,
+      order: sortOrder,
+    };
+
+    // Use service to get accessible projects with options
+    const result = await projectService.getAccessibleProjects(userId, options);
 
     logger.info('Projects retrieved', {
       userId,
-      count: accessibleProjects.length,
+      count: result.pagination.total_count,
     });
 
     res.json({
       status: 'success',
-      data: accessibleProjects,
-      pagination: { total_count: accessibleProjects.length },
+      data: result.projects,
+      pagination: result.pagination,
     });
   } catch (err) {
     logger.error('Failed to retrieve projects', {
@@ -56,6 +70,7 @@ exports.createProject = async (req, res, next) => {
       name,
       key,
       issueTypes = [],
+      stories = [],
       issueStatuses = [],
       priorities = [],
       projectMembers = [],
@@ -65,7 +80,7 @@ exports.createProject = async (req, res, next) => {
 
     // Delegate to service (service handles transactions internally)
     const result = await projectService.createProjectWithValidation(
-      { name, key, issueTypes, issueStatuses, priorities, projectMembers },
+      { name, key, issueTypes, stories, issueStatuses, priorities, projectMembers },
       userId
     );
 
@@ -159,7 +174,9 @@ exports.getProjectMembers = async (req, res, next) => {
         error: { code: 404, message: 'Project not found' },
       });
 
-    res.json({ status: 'success', data: result.members });
+    const members = [result.project.leadUser, ...result.members];
+
+    res.json({ status: 'success', data: members });
   } catch (err) {
     next(err);
   }

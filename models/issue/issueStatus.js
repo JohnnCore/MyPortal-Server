@@ -6,6 +6,7 @@ const IssueStatus = sequelize.define(
   {
     id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
     name: { type: DataTypes.STRING, allowNull: false },
+    order: { type: DataTypes.INTEGER, defaultValue: 0 },
     projectId: { type: DataTypes.INTEGER, allowNull: false },
     createdBy: {
       type: DataTypes.INTEGER,
